@@ -18,6 +18,19 @@
 				"*slime-events*"
 				"*slime-compilation"))
 
+(defun check-if-buffer-in-blacklist (buffer)
+  (catch 'buff
+    (dolist (element switch-buffer-blacklist)
+      (when (string-match element (buffer-name buffer))
+	(throw 'buff buffer)))))
+
+(defun my-buffer-predicate (buffer)
+  (if (check-if-buffer-in-blacklist buffer)
+      nil
+    t))
+
+(modify-all-frames-parameters (list (cons 'buffer-predicate 'my-buffer-predicate)))
+
 (add-hook 'find-file-hook 'view-mode)
 (add-hook 'after-init-hook #'(lambda () (set-face-attribute 'default nil :height 80)))
 
@@ -50,29 +63,7 @@
  'display-buffer-base-action
  '((display-buffer-reuse-window display-buffer-same-window)))
 
-(defun dream-next-list ()
-  (interactive)
-  (cond ((thing-at-point 'string)
-	 (forward-word))
-
-	((string= (string (following-char)) "(")
-	 (forward-list))
-
-	(t
-	 (up-list))))
-
-(defun dream-prev-list ()
-  (interactive)
-  (cond ((thing-at-point 'string)
-	 (backward-word))
-
-	((string= (string (preceding-char)) ")")
-	 (backward-list))
-
-	(t
-	 (backward-up-list))))
-
-(defun dream-quick-buffer ()
+(defun quick-buffer ()
   (interactive)
   (let ((desired-buffer-name (read-string "dream buffer: ")))
     (cond ((not (get-buffer desired-buffer-name))
@@ -82,9 +73,6 @@
 
 	  (t
 	   (print "buffer name already exists")))))
-
-(bind-key* "C-d" 'dream-prev-list)
-(bind-key* "C-j" 'dream-next-list)
 
 (bind-key* "M-," 'beginning-of-buffer)
 (bind-key* "M-." 'end-of-buffer)
@@ -96,12 +84,14 @@
 
 (bind-key* "M-p" #'(lambda () (interactive) (forward-line -5)))
 (bind-key* "M-n" #'(lambda () (interactive) (forward-line 5)))
+(bind-key* "C-M-w" 'kill-region)
 
 (bind-keys* :prefix-map mm-prefix-map
 	    :prefix "M-m"
 	    ("f f" . find-file)
 	    ("f r" . recentf-open-files)
-	    ("f l" . dream-quick-buffer))
+	    ("f l" . quick-buffer)
+	    ("f e" . (lambda () (interactive) (find-file user-init-file))))
 
 (bind-keys* :prefix-map cw-prefix-map
             :prefix "C-w"
@@ -120,30 +110,58 @@
 	    ("C-u" . undo)
 	    ("C-b" . bs-show))
 
-(defun check-if-buffer-in-blacklist (buffer)
-  (catch 'buff
-    (dolist (element switch-buffer-blacklist)
-      (when (string-match element (buffer-name buffer))
-	(throw 'buff buffer)))))
-
-(defun my-buffer-predicate (buffer)
-  (if (check-if-buffer-in-blacklist buffer)
-      nil
-    t))
-
-(modify-all-frames-parameters (list (cons 'buffer-predicate 'my-buffer-predicate)))
-
-;; packages
+;; my packages
 (use-package slam-theme
   :load-path "themes"
   :config
   (load-theme 'slam t))
 
+(use-package krab
+  :load-path "armory"
+
+  :bind*
+  ("C-d" . krab-backward)
+  ("C-j" . krab-forward))
+
+;; ("~/" . ("\\.tsx?$" ("node_modules" ".next" ".git")))
+(use-package thrasher
+  :load-path "armory"
+  :init
+  (setq thrasher-projects '())
+
+  :config
+  (require 'ivy)
+  (define-key ivy-minibuffer-map (kbd "C-;") #'thrasher-next-ivy)
+
+  :bind*
+  ("C-w C-l" . thrasher-go))
+
+(use-package gibs-parser
+  :load-path "armory/gibs")
+
+(use-package gibs-satan
+  :load-path "armory/gibs"
+  :after (gibs-parser))
+
+(use-package gibs-mode
+  :load-path "armory/gibs"
+  :init
+  (setq godot-path "~/godot/Godot_v4.5-stable_linux.x86_64")
+
+  :after
+  (gibs-parser gibs-satan comint))
+
+;; packages
+(use-package typescript-mode
+  :ensure t)
+
 (use-package undo-tree
   :ensure t
   :init
-  (global-undo-tree-mode)
-  (setq undo-tree-auto-save-history nil))
+  (setq undo-tree-auto-save-history nil)
+
+  :config
+  (global-undo-tree-mode))
 
 (use-package swiper
   :ensure t
@@ -152,23 +170,25 @@
 
 (use-package pulsar
   :ensure t
-  :bind
+  :bind*
   ("C-t" . pulsar-pulse-line))
 
 (use-package rainbow-delimiters
   :ensure t
-  :hook (lisp-mode emacs-lisp-mode))
+  :hook
+  (lisp-mode emacs-lisp-mode))
 
 (use-package all-the-icons-nerd-fonts
   :ensure t
-  :init (set-face-attribute 'default nil :font "Hack Nerd Font Mono" :height 100))
+  :init
+  (set-face-attribute 'default nil :font "Hack Nerd Font Mono" :height 100))
 
 (use-package dashboard
   :ensure t
   :init
   (dashboard-setup-startup-hook)
   (setq dashboard-banner-logo-title nil)
-  (setq dashboard-startup-banner "~/.emacs.d/dream/emacs-akira.png")
+  (setq dashboard-startup-banner "~/.emacs.d/dream/emacs-akira.png22")
   (setq dashboard-items nil)
   (setq dashboard-show-shortcuts nil)
   (setq dashboard-set-footer nil)
@@ -186,3 +206,91 @@
   (set-face-attribute 'doom-modeline-buffer-modified nil :foreground "#34676F")
   (set-face-attribute 'mode-line nil :background "#010101" :foreground "#c6a57b")
   (set-face-attribute 'mode-line-inactive nil :background "#000000" :foreground "#c6a57b"))
+
+(use-package typescript-mode
+  :ensure t)
+
+(use-package tide
+  :ensure t
+  :hook ((tsx-ts-mode . my-tide-setup)
+         (js-mode . my-tide-setup))
+  :config
+  (defun my-tide-setup ()
+    (tide-setup)
+
+    ;; Disable unwanted stuff
+    (when (fboundp 'company-mode)
+      (company-mode -1))
+    (when (fboundp 'flycheck-mode)
+      (flycheck-mode -1))
+
+    ;; (setq tide-xref-backend 'tide-xref)
+
+    (setq tide-hl-identifier-mode nil)
+    (setq tide-completion-enable-autoimport nil))
+
+  ;; Custom keybindings (only when tide is active)
+  :bind (:map tide-mode-map
+	      ("M-." . nil)
+              ("M-," . nil)
+              ("C-w C-j" . tide-jump-to-definition)
+              ("M-u" . tide-jump-back)))
+
+(use-package treesit
+  :mode (("\\.tsx\\'" . tsx-ts-mode)
+         ("\\.js\\'"  . typescript-ts-mode)
+         ("\\.mjs\\'" . typescript-ts-mode)
+         ("\\.mts\\'" . typescript-ts-mode)
+         ("\\.cjs\\'" . typescript-ts-mode)
+         ("\\.ts\\'"  . typescript-ts-mode)
+         ("\\.jsx\\'" . tsx-ts-mode)
+         ("\\.json\\'" .  json-ts-mode)
+         ("\\.Dockerfile\\'" . dockerfile-ts-mode)
+         ("\\.prisma\\'" . prisma-ts-mode)
+         ;; More modes defined here...
+         )
+  :preface
+  (defun os/setup-install-grammars ()
+    "Install Tree-sitter grammars if they are absent."
+    (interactive)
+    (dolist (grammar
+             '((css . ("https://github.com/tree-sitter/tree-sitter-css" "v0.20.0"))
+               (bash "https://github.com/tree-sitter/tree-sitter-bash")
+               (html . ("https://github.com/tree-sitter/tree-sitter-html" "v0.20.1"))
+               (javascript . ("https://github.com/tree-sitter/tree-sitter-javascript" "v0.21.2" "src"))
+               (json . ("https://github.com/tree-sitter/tree-sitter-json" "v0.20.2"))
+               (python . ("https://github.com/tree-sitter/tree-sitter-python" "v0.20.4"))
+               (go "https://github.com/tree-sitter/tree-sitter-go" "v0.20.0")
+               (markdown "https://github.com/ikatyang/tree-sitter-markdown")
+               (make "https://github.com/alemuller/tree-sitter-make")
+               (elisp "https://github.com/Wilfred/tree-sitter-elisp")
+               (cmake "https://github.com/uyha/tree-sitter-cmake")
+               (c "https://github.com/tree-sitter/tree-sitter-c")
+               (cpp "https://github.com/tree-sitter/tree-sitter-cpp")
+               (toml "https://github.com/tree-sitter/tree-sitter-toml")
+               (tsx . ("https://github.com/tree-sitter/tree-sitter-typescript" "v0.20.3" "tsx/src"))
+               (typescript . ("https://github.com/tree-sitter/tree-sitter-typescript" "v0.20.3" "typescript/src"))
+               (yaml . ("https://github.com/ikatyang/tree-sitter-yaml" "v0.5.0"))
+               (prisma "https://github.com/victorhqc/tree-sitter-prisma")))
+      (add-to-list 'treesit-language-source-alist grammar)
+      ;; Only install `grammar' if we don't already have it
+      ;; installed. However, if you want to *update* a grammar then
+      ;; this obviously prevents that from happening.
+      (unless (treesit-language-available-p (car grammar))
+        (treesit-install-language-grammar (car grammar)))))
+
+  :config
+  (os/setup-install-grammars))
+
+(custom-set-variables
+ ;; custom-set-variables was added by Custom.
+ ;; If you edit it by hand, you could mess it up, so be careful.
+ ;; Your init file should contain only one such instance.
+ ;; If there is more than one, they won't work right.
+ '(package-selected-packages nil))
+(custom-set-faces
+ ;; custom-set-faces was added by Custom.
+ ;; If you edit it by hand, you could mess it up, so be careful.
+ ;; Your init file should contain only one such instance.
+ ;; If there is more than one, they won't work right.
+ )
